@@ -19,13 +19,17 @@ import Ajustes from './pages/Ajustes';
 import Mais from './pages/Mais';
 import Assistente from './pages/Assistente';
 import Simuladores from './pages/Simuladores';
+import Pendencias from './pages/Pendencias';
+import Analises from './pages/Analises';
 
 const NAV = [
   { to: '/', label: 'Início', icon: 'home' },
   { to: '/lancamentos', label: 'Lançamentos', icon: 'list' },
   { to: '/cartoes', label: 'Cartões', icon: 'card' },
   { to: '/orcamento', label: 'Orçamento', icon: 'pie' },
+  { to: '/pendencias', label: 'Pendências', icon: 'bell' },
   { to: '/planejamento', label: 'Planejamento', icon: 'cal' },
+  { to: '/analises', label: 'Análises', icon: 'bars' },
   { to: '/metas', label: 'Metas', icon: 'flag' },
   { to: '/investimentos', label: 'Investimentos', icon: 'up' },
   { to: '/assistente', label: 'Assistente', icon: 'chat' },
@@ -34,9 +38,9 @@ const NAV = [
   { to: '/importar', label: 'Importar', icon: 'inbox' },
   { to: '/ajustes', label: 'Ajustes', icon: 'gear' },
 ];
-const BNAV = [NAV[0], NAV[1], NAV[6], NAV[7], { to: '/mais', label: 'Mais', icon: 'more' }];
+const BNAV = [NAV[0], NAV[1], NAV[8], NAV[9], { to: '/mais', label: 'Mais', icon: 'more' }];
 
-interface UI { openTx: (d?: TxDraft) => void; month: string; setMonth: (m: string) => void }
+interface UI { openTx: (d?: TxDraft) => void; month: string; setMonth: (m: string) => void; privacy: boolean; togglePrivacy: () => void; theme: string; cycleTheme: () => void }
 const UICtx = createContext<UI | null>(null);
 export const useUI = () => useContext(UICtx)!;
 
@@ -50,7 +54,36 @@ export default function App() {
   if (!configured) return <Setup />;
   if (session === undefined) return <div className="center mute">Carregando…</div>;
   if (!session) return <Login />;
-  return <Household_ session={session} />;
+  return <MfaGate><Household_ session={session} /></MfaGate>;
+}
+
+function MfaGate({ children }: { children: ReactNode }) {
+  const [need, setNeed] = useState<string | null | undefined>(undefined);
+  const [code, setCode] = useState(''); const [err, setErr] = useState('');
+  useEffect(() => {
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(async ({ data }) => {
+      if (data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
+        const f = await supabase.auth.mfa.listFactors();
+        setNeed(f.data?.totp?.find(x => x.status === 'verified')?.id ?? null);
+      } else setNeed(null);
+    });
+  }, []);
+  if (need === undefined) return <div className="center mute">Carregando…</div>;
+  if (!need) return <>{children}</>;
+  async function go(e: React.FormEvent) {
+    e.preventDefault();
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: need!, code: code.trim() });
+    if (error) setErr('Código inválido'); else setNeed(null);
+  }
+  return <div className="center"><form className="card auth grid" onSubmit={go}>
+    <div className="brand" style={{ color: 'var(--ink)', padding: 0 }}><Logo />Lastro</div>
+    <h2 style={{ margin: 0 }}>Código de verificação</h2>
+    <p className="mute" style={{ margin: 0 }}>Digite o código de 6 dígitos do seu app autenticador.</p>
+    <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value)} autoFocus aria-label="Código" />
+    {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
+    <button className="btn pri">Entrar</button>
+    <button type="button" className="btn ghost" onClick={() => supabase.auth.signOut()}>Sair</button>
+  </form></div>;
 }
 
 function Setup() {
@@ -128,7 +161,11 @@ function Shell() {
   const [open, setOpen] = useState(false);
   const now = new Date();
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
-  const ui: UI = { openTx: d => { setDraft(d ?? null); setOpen(true); }, month, setMonth };
+  const [privacy, setPrivacy] = useState(() => pref('lastro-privacy') === '1');
+  const [theme, setTheme] = useState(() => pref('lastro-theme') || 'auto');
+  useEffect(() => { document.body.classList.toggle('privacy', privacy); savePref('lastro-privacy', privacy ? '1' : '0'); }, [privacy]);
+  useEffect(() => { if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; savePref('lastro-theme', theme); }, [theme]);
+  const ui: UI = { openTx: d => { setDraft(d ?? null); setOpen(true); }, month, setMonth, privacy, togglePrivacy: () => setPrivacy(p => !p), theme, cycleTheme: () => setTheme(t => t === 'auto' ? 'dark' : t === 'dark' ? 'light' : 'auto') };
   const myName = s.members.find(m => m.user_id === s.me)?.display_name;
   return (
     <UICtx.Provider value={ui}>
@@ -152,6 +189,8 @@ function Shell() {
                 <Route path="/investimentos/*" element={<Investimentos />} />
                 <Route path="/conciliar" element={<Conciliar />} />
                 <Route path="/assistente" element={<Assistente />} />
+                <Route path="/pendencias" element={<Pendencias />} />
+                <Route path="/analises" element={<Analises />} />
                 <Route path="/simuladores" element={<Simuladores />} />
                 <Route path="/importar" element={<Importar />} />
                 <Route path="/ajustes" element={<Ajustes />} />
@@ -170,5 +209,14 @@ function Shell() {
 
 export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   useEffect(() => { document.title = `${title} · Lastro`; }, [title]);
-  return <><div className="top"><h1>{title}</h1>{actions}</div>{children}</>;
+  const ui = useContext(UICtx);
+  return <><div className="top"><h1>{title}</h1>{actions}
+    {ui && <span className="row" style={{ gap: 2 }}>
+      <button className="ib" title={ui.privacy ? 'Mostrar valores' : 'Esconder valores'} aria-label={ui.privacy ? 'Mostrar valores' : 'Esconder valores'} onClick={ui.togglePrivacy}><Icon name={ui.privacy ? 'eyeoff' : 'eye'} /></button>
+      <button className="ib" title={`Tema: ${ui.theme === 'auto' ? 'automático' : ui.theme === 'dark' ? 'escuro' : 'claro'}`} aria-label="Alternar tema" onClick={ui.cycleTheme}><Icon name={ui.theme === 'dark' ? 'moon' : ui.theme === 'light' ? 'sun' : 'auto'} /></button>
+    </span>}
+  </div>{children}</>;
 }
+
+function pref(k: string) { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }
+function savePref(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* sem storage */ } }

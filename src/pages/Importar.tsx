@@ -9,7 +9,7 @@ import { parseCSV, parseOFX } from '../lib/import/ofx';
 import type { ImportedOp, ImportedTx } from '../lib/import/types';
 import { importOps, importTransactions } from '../lib/importHistory';
 import { suggest } from '../lib/finance';
-import { brl, fmtDate, sum } from '../lib/util';
+import { brl, diffDays, fmtDate, sum } from '../lib/util';
 
 type Parsed = { kind: 'tx'; source: string; rows: ImportedTx[]; full: boolean } | { kind: 'ops'; source: string; rows: ImportedOp[] };
 
@@ -22,6 +22,7 @@ export default function Importar() {
   const [msg, setMsg] = useState('');
   const [target, setTarget] = useState('');
   const [owner, setOwner] = useState('');
+  const [sens, setSens] = useState<'rigoroso' | 'padrao' | 'amplo'>('padrao');
 
   async function onFile(f: File) {
     setErr(''); setMsg(''); setParsed(null);
@@ -50,6 +51,7 @@ export default function Importar() {
           const isCard = target.startsWith('c:');
           const card = isCard ? data.cards.find(c => c.id === target.slice(2)) : undefined;
           opts = { ...opts, account_id: isCard ? card?.pay_account_id ?? null : target || null, card_id: card?.id ?? null };
+          rows = rows.filter(r => !likelyDup.has(r.import_key));
           rows = rows.map(r => { const sg = suggest(s.learned, r.description, data.rules); return sg?.category_id ? { ...r, category_id: sg.category_id } : r; });
           const r = await importTransactions(rows, data, s.insert, opts);
           setMsg(`${r.inserted} lançamentos importados${r.skipped ? `, ${r.skipped} já existiam` : ''}.`);
@@ -67,6 +69,16 @@ export default function Importar() {
   }
 
   const existingTx = new Set(data.transactions.map(t => t.import_key));
+  // duplicados prováveis (mesmo valor e data próxima) em importações avulsas
+  const tol = sens === 'rigoroso' ? 0 : sens === 'padrao' ? 2 : 5;
+  const likelyDup = new Set<string>();
+  if (parsed?.kind === 'tx' && !parsed.full) {
+    const pool = [...data.transactions];
+    for (const r of parsed.rows) {
+      const i = pool.findIndex(t => Math.abs(t.amount - r.amount) < (sens === 'amplo' ? Math.max(0.01, Math.abs(r.amount) * 0.01) : 0.005) && Math.abs(diffDays(t.date, r.date)) <= tol);
+      if (i >= 0) { likelyDup.add(r.import_key); pool.splice(i, 1); }
+    }
+  }
   const existingOps = new Set(data.inv_ops.map(o => o.import_key));
   const dup = parsed ? parsed.rows.filter(r => (parsed.kind === 'tx' ? existingTx : existingOps).has(r.import_key)).length : 0;
 
@@ -100,11 +112,14 @@ export default function Importar() {
         {parsed.kind === 'tx' && !parsed.full && <label className="f" style={{ maxWidth: 420, marginBottom: 12 }}><span>Lançar em</span>
           <select value={target} onChange={e => setTarget(e.target.value)}><option value="">Escolha a conta ou o cartão…</option>
             {data.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}{data.cards.map(c => <option key={c.id} value={'c:' + c.id}>Cartão {c.name}</option>)}</select></label>}
+        {parsed.kind === 'tx' && !parsed.full && <div className="row" style={{ marginBottom: 12 }}><span className="small mute">Detecção de duplicados:</span>
+          <div className="seg">{(['rigoroso', 'padrao', 'amplo'] as const).map(k => <button key={k} className={sens === k ? 'on' : ''} onClick={() => setSens(k)}>{k === 'rigoroso' ? 'Rigoroso' : k === 'padrao' ? 'Padrão' : 'Amplo'}</button>)}</div>
+          <span className="small">{likelyDup.size} provável(is) duplicado(s) serão ignorados</span></div>}
         {parsed.kind === 'ops' && <label className="f" style={{ maxWidth: 420, marginBottom: 12 }}><span>Titular (CPF desta área do investidor)</span><input value={owner} onChange={e => setOwner(e.target.value)} placeholder="Felipe" /></label>}
         <div className="scroll" style={{ maxHeight: 420 }}><table className="stack">
           {parsed.kind === 'tx' ? <>
             <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Cartão/conta</th><th className="r">Valor</th></tr></thead>
-            <tbody>{parsed.rows.slice(0, 200).map(r => <tr key={r.import_key} style={existingTx.has(r.import_key) ? { opacity: .45 } : undefined}><td className="num">{fmtDate(r.date)}</td><td>{r.description}{r.inst_of ? ` (${r.inst_n}/${r.inst_of})` : ''}</td><td className="small">{[r.category, r.subcategory].filter(Boolean).join(' · ')}</td><td className="small">{r.card ?? r.account}</td><td className="r num">{brl(r.amount)}</td></tr>)}</tbody>
+            <tbody>{parsed.rows.slice(0, 200).map(r => <tr key={r.import_key} style={existingTx.has(r.import_key) || likelyDup.has(r.import_key) ? { opacity: .45 } : undefined} title={likelyDup.has(r.import_key) ? 'Provável duplicado' : undefined}><td className="num">{fmtDate(r.date)}</td><td>{r.description}{r.inst_of ? ` (${r.inst_n}/${r.inst_of})` : ''}</td><td className="small">{[r.category, r.subcategory].filter(Boolean).join(' · ')}</td><td className="small">{r.card ?? r.account}</td><td className="r num">{brl(r.amount)}</td></tr>)}</tbody>
           </> : <>
             <thead><tr><th>Data</th><th>Ativo</th><th>Tipo</th><th className="r">Qtd</th><th className="r">Valor</th></tr></thead>
             <tbody>{parsed.rows.slice(0, 200).map(r => <tr key={r.import_key}><td className="num">{fmtDate(r.date)}</td><td>{r.ticker}</td><td>{{ C: 'Compra', V: 'Venda', P: r.subkind ?? 'Provento', B: 'Bonificação', S: 'Desdobro', A: 'Atualização' }[r.kind]}</td><td className="r num">{r.qty || ''}</td><td className="r num">{brl(r.amount)}</td></tr>)}</tbody>
@@ -112,7 +127,7 @@ export default function Importar() {
         </table></div>
         {parsed.rows.length > 200 && <p className="small mute">Prévia das 200 primeiras linhas.</p>}
         {parsed.kind === 'tx' && <p className="small mute">Total: {brl(sum(parsed.rows.map(r => r.amount)))}</p>}
-        <div className="row"><button className="btn acc" disabled={busy || (parsed.kind === 'tx' && !parsed.full && !target)} onClick={run}>{busy ? msg || 'Importando…' : `Importar ${parsed.rows.length - dup}`}</button><button className="btn" onClick={() => setParsed(null)}>Cancelar</button></div>
+        <div className="row"><button className="btn acc" disabled={busy || (parsed.kind === 'tx' && !parsed.full && !target)} onClick={run}>{busy ? msg || 'Importando…' : `Importar ${parsed.rows.length - dup - likelyDup.size}`}</button><button className="btn" onClick={() => setParsed(null)}>Cancelar</button></div>
       </div>}
     </Page>
   );

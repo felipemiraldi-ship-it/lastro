@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { Page } from '../App';
 import { useStore } from '../lib/store';
 import { invoices, rootOf } from '../lib/finance';
-import { brl, fmtDate, monthLabel, sum, today, ym } from '../lib/util';
+import { brl, fmtDate, monthLabel, pct, sum, today, ym, ymAdd, ymRange } from '../lib/util';
 import { Empty, Kpi, Money } from '../components/ui';
+import { MonthBars } from '../components/charts';
 import { TxRow } from '../components/TxRow';
 
 export default function Cartoes() {
@@ -39,10 +40,12 @@ export default function Cartoes() {
       <div className="tabs">{cards.map(c => <button key={c.id} className={c.id === card.id ? 'on' : ''} onClick={() => { setCid(c.id); setIm(null); }}>{c.name}</button>)}</div>
       <div className="grid g4">
         <Kpi label={inv ? `Fatura ${monthLabel(inv.month, true)}` : 'Fatura'} value={<Money v={inv?.total ?? 0} />} sub={inv ? (inv.paid ? <span className="chip g">paga</span> : <span className="chip p">vence {inv.due ? fmtDate(inv.due) : ''}</span>) : null} />
-        <Kpi label="Comprometido (faturas abertas)" value={<Money v={futureOpen} />} sub={card.credit_limit ? <span className="mute">limite livre {brl(card.credit_limit + futureOpen)}</span> : <span className="mute">defina o limite em Ajustes</span>} />
+        <Kpi label="Comprometido (faturas abertas)" value={<Money v={futureOpen} />} sub={card.credit_limit ? <><span className="mute">limite livre {brl(card.credit_limit + futureOpen)} · {pct(-futureOpen / card.credit_limit)} usado</span><div className="prog" style={{ marginTop: 6 }}><i style={{ width: `${Math.min(100, (-futureOpen / card.credit_limit) * 100)}%`, background: -futureOpen / card.credit_limit > .8 ? 'var(--acc)' : 'var(--pos)' }} /></div></> : <span className="mute">defina o limite em Ajustes</span>} />
         <Kpi label="Fechamento / vencimento" value={<span className="num">dia {card.closing_day} / {card.due_day}</span>} />
         <Kpi label="Itens na fatura" value={<span className="num">{inv?.items.length ?? 0}</span>} sub={inv && <span className="mute">{inv.items.filter(t => t.inst_of).length} parcelas · {inv.items.filter(t => t.recurring).length} recorrentes</span>} />
       </div>
+      {(() => { const ms = ymRange(ymAdd(ym(today()), -11), ymAdd(ym(today()), 1)); const by = new Map(invs.map(i => [i.month, -i.total]));
+        return <div className="card sec"><h3>Faturas de {card.name}, últimos 12 meses</h3><MonthBars height="fig short" months={ms} series={[{ name: 'Fatura', color: 'var(--acc)', values: ms.map(m => by.get(m) ?? 0) }]} /></div>; })()}
       <div className="row sec" style={{ marginTop: 16 }}>
         <select value={inv?.month ?? ''} onChange={e => setIm(e.target.value)} style={{ width: 'auto' }} aria-label="Fatura">
           {invs.map(i => <option key={i.month} value={i.month}>{monthLabel(i.month, true)} · {brl(i.total)}{i.paid ? ' · paga' : ''}{i.month > ym(today()) ? ' · futura' : ''}</option>)}

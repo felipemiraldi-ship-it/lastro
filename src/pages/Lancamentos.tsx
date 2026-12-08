@@ -59,6 +59,8 @@ export default function Lancamentos() {
   return (
     <Page title="Lançamentos" actions={<>{!allMonths && <MonthNav month={month} onChange={setMonth} />}
       <button className="btn sm" onClick={() => exportXlsx(list, s, `lancamentos_${allMonths ? 'todos' : month}.xlsx`)}>Exportar</button></>}>
+      <div className="tabs">{([['', '', 'Todas'], ['D', 'C', 'Pagas'], ['R', 'C', 'Recebidas'], ['D', 'P', 'A pagar'], ['R', 'P', 'A receber']] as const).map(([k, st, l]) =>
+        <button key={l} className={kind === k && status === st ? 'on' : ''} onClick={() => { setKind(k); setStatus(st); }}>{l}</button>)}</div>
       <div className="filters">
         <input type="search" placeholder="Buscar descrição, valor, categoria…" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar" />
         <select value={kind} onChange={e => setKind(e.target.value)} aria-label="Tipo"><option value="">Todos os tipos</option><option value="D">Despesas</option><option value="R">Receitas</option><option value="T">Transferências</option></select>

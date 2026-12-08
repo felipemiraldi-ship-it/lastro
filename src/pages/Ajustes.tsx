@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Page } from '../App';
 import { useStore } from '../lib/store';
 import { supabase } from '../lib/supabase';
@@ -106,6 +106,11 @@ export default function Ajustes() {
         </div>
       </div>
 
+      <div className="grid g2 sec">
+        <Seguranca />
+        <ApagarDados />
+      </div>
+
       <Modal open={!!acc} title={acc?.id ? 'Editar conta' : 'Nova conta'} onClose={() => setAcc(null)}
         footer={<><button className="btn" onClick={() => setAcc(null)}>Cancelar</button><button className="btn pri" onClick={saveAcc}>Salvar</button></>}>
         {acc && <div className="form">
@@ -146,4 +151,67 @@ export default function Ajustes() {
       </Modal>
     </Page>
   );
+}
+
+/** Verificação em duas etapas (TOTP: Google Authenticator, 1Password, app Senhas do iPhone) */
+function Seguranca() {
+  const s = useStore();
+  const [factors, setFactors] = useState<{ id: string; status: string }[]>([]);
+  const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [code, setCode] = useState(''); const [err, setErr] = useState('');
+  const load = () => supabase.auth.mfa.listFactors().then(({ data }) => setFactors((data?.totp ?? []).map(f => ({ id: f.id, status: f.status }))));
+  useEffect(() => { load(); }, []);
+  async function start() {
+    setErr('');
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Lastro ${Date.now()}` });
+    if (error) return setErr(error.message);
+    if (data.type !== 'totp') return;
+    setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+  }
+  async function verify() {
+    if (!enroll) return;
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: enroll.id, code: code.trim() });
+    if (error) return setErr('Código inválido. Confira o horário do celular e tente de novo.');
+    setEnroll(null); setCode(''); load(); s.toast('Verificação em duas etapas ativada');
+  }
+  async function remove(id: string) { await supabase.auth.mfa.unenroll({ factorId: id }); load(); s.toast('Verificação em duas etapas desativada'); }
+  const active = factors.filter(f => f.status === 'verified');
+  return <div className="card grid" style={{ gap: 10, alignContent: 'start' }}>
+    <h2 style={{ margin: 0 }}>Segurança</h2>
+    {active.length ? <><p style={{ margin: 0 }}><span className="chip g">ativa</span> Verificação em duas etapas ligada: o login pede um código do app autenticador.</p>
+      <button className="btn sm danger" onClick={() => remove(active[0].id)}>Desativar</button></>
+      : !enroll ? <><p className="mute" style={{ margin: 0 }}>Proteja o login com um código de 6 dígitos gerado no celular (app Senhas do iPhone, Google Authenticator ou 1Password).</p><button className="btn sm pri" onClick={start}>Ativar verificação em duas etapas</button></>
+      : <><img src={enroll.qr} alt="QR code para o app autenticador" style={{ width: 180, height: 180, background: '#fff', borderRadius: 12, padding: 8 }} />
+        <p className="small mute" style={{ margin: 0 }}>Escaneie com o app autenticador ou digite a chave <code style={{ overflowWrap: 'anywhere' }}>{enroll.secret}</code></p>
+        <div className="row"><input inputMode="numeric" maxLength={6} value={code} onChange={e => setCode(e.target.value)} placeholder="000000" style={{ width: 140 }} aria-label="Código" /><button className="btn sm pri" onClick={verify}>Confirmar</button></div></>}
+    {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
+  </div>;
+}
+
+function ApagarDados() {
+  const s = useStore();
+  const [what, setWhat] = useState<'tx' | 'inv' | 'all'>('tx');
+  const [confirm, setConfirm] = useState(''); const [busy, setBusy] = useState(false);
+  async function run() {
+    if (confirm !== 'APAGAR') return;
+    setBusy(true);
+    try {
+      if (what !== 'inv') await s.remove('transactions', s.data.transactions.map(t => t.id));
+      if (what !== 'tx') { await s.remove('inv_ops', s.data.inv_ops.map(o => o.id)); await s.remove('assets', s.data.assets.map(a => a.id)); }
+      if (what === 'all') {
+        for (const t of ['goal_entries', 'goals', 'rules', 'notes'] as const) await s.remove(t, s.data[t].map((r: any) => r.id));
+        await s.remove('budgets', s.data.budgets.map(b => b.category_id));
+        await s.remove('cards', s.data.cards.map(c => c.id)); await s.remove('accounts', s.data.accounts.map(a => a.id));
+        await s.remove('categories', s.data.categories.filter(c => c.parent_id).map(c => c.id)); await s.remove('categories', s.data.categories.filter(c => !c.parent_id).map(c => c.id));
+      }
+      setConfirm(''); s.toast('Dados apagados');
+    } catch (e: any) { s.toast(e.message); }
+    setBusy(false);
+  }
+  return <div className="card grid" style={{ gap: 10, alignContent: 'start' }}>
+    <h2 style={{ margin: 0 }}>Apagar dados</h2>
+    <p className="small mute" style={{ margin: 0 }}>Exclusão definitiva para todos da casa. Baixe o backup antes.</p>
+    <select value={what} onChange={e => setWhat(e.target.value as 'tx' | 'inv' | 'all')} aria-label="O que apagar"><option value="tx">Todos os lançamentos ({s.data.transactions.length})</option><option value="inv">Todos os investimentos ({s.data.assets.length} ativos)</option><option value="all">Tudo (lançamentos, contas, cartões, categorias, metas, investimentos)</option></select>
+    <div className="row"><input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Digite APAGAR" aria-label="Confirmação" style={{ flex: 1 }} /><button className="btn danger" disabled={confirm !== 'APAGAR' || busy} onClick={run}>{busy ? 'Apagando…' : 'Apagar'}</button></div>
+  </div>;
 }

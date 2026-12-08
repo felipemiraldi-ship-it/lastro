@@ -34,8 +34,14 @@ Finanças da casa e investimentos da família, num app só. Web app instalável 
 - Indicadores do Banco Central (SELIC, CDI, IPCA 12m) e grau de independência financeira (proventos + aluguéis ÷ despesa média).
 - Simuladores de financiamento SAC × Price, com amortização extra.
 
+**Controle**
+- Pendências em calendário (vencido, hoje, próximos 7 e 30 dias), pago × a pagar e recebido × a receber.
+- Análises: balanço do mês (despesas ÷ receitas, realizado × planejado, % de cada categoria sobre a receita, detalhe por subcategoria, gastos por cartão), visão anual e matriz de planejamento e controle (categorias × meses, com saldo mensal e acumulado).
+- Constância semanal, anotações do mês, modo "esconder valores" e tema claro, escuro ou automático.
+- Verificação em duas etapas (TOTP) e exclusão de dados.
+
 **Importação e saída**
-- Histórico do Meu Planner Financeiro (cria contas, cartões e categorias), B3, OFX, CSV e a planilha Data/Descrição/Valor. Reimportar o mesmo arquivo não duplica nada.
+- Histórico do Meu Planner Financeiro (cria contas, cartões e categorias), B3, OFX, CSV e a planilha Data/Descrição/Valor. Reimportar o mesmo arquivo não duplica nada, e a detecção de duplicados (rigorosa, padrão ou ampla) evita lançar de novo o que já existe.
 - Exportação em Excel no mesmo layout do Meu Planner e backup completo em JSON.
 
 ## Como colocar no ar

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Page, useUI } from '../App';
 import { useStore } from '../lib/store';
@@ -99,6 +100,10 @@ export default function Inicio() {
           </div>
         </div>
       </div>
+      <div className="grid g2 sec">
+        <Constancia />
+        <Notas month={month} />
+      </div>
       <div className="card sec">
         <div className="split"><h2>Últimos lançamentos</h2><Link className="small mute" to="/lancamentos">ver todos</Link></div>
         {recent.length ? <div className="txl">{recent.map(t => <TxRow key={t.id} t={t} showDate />)}</div> : <Empty>Sem lançamentos em {monthLabel(month, true)}.</Empty>}
@@ -112,4 +117,43 @@ function Delta({ now, before, invert }: { now: number; before: number; invert?: 
   const d = (now - before) / Math.abs(before);
   const good = invert ? d < 0 : d > 0;
   return <span className={good ? 'pos' : 'neg'}>{d > 0 ? '▲' : '▼'} {Math.abs(Math.round(d * 100))}% vs mês anterior</span>;
+}
+
+/** Semanas seguidas em que alguém da casa lançou ou conferiu algo */
+function Constancia() {
+  const { data } = useStore();
+  const t0 = today();
+  const dow = new Date().getDay();
+  const weekStart = addDays(t0, -dow);
+  const weeks = Array.from({ length: 12 }, (_, i) => addDays(weekStart, -7 * (11 - i)));
+  const stamps = data.transactions.map(t => (t.updated_at ?? t.created_at ?? '').slice(0, 10)).filter(Boolean);
+  const active = weeks.map(w => stamps.some(d => d >= w && d <= addDays(w, 6)));
+  let streak = 0; for (let i = active.length - 1; i >= 0 && active[i]; i--) streak++;
+  return <div className="card">
+    <div className="split"><h2>Constância</h2><span className="num">{streak} semana{streak === 1 ? '' : 's'} seguida{streak === 1 ? '' : 's'}</span></div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,minmax(0,1fr))', gap: 6, margin: '8px 0' }}>
+      {weeks.map((w, i) => <div key={w} title={`semana de ${fmtDay(w)}`} style={{ height: 28, borderRadius: 6, background: active[i] ? 'var(--pos)' : 'var(--panel2)', border: i === 11 ? '2px solid var(--ink)' : 'none' }} />)}
+    </div>
+    <p className="small mute" style={{ margin: 0 }}>{active[11] ? 'Semana em dia. ' : 'Ainda não houve registro nesta semana. '}Conferir as finanças toda semana é o que mantém os números confiáveis.</p>
+  </div>;
+}
+
+function Notas({ month }: { month: string }) {
+  const s = useStore();
+  const note = s.data.notes.find(n => n.month === `${month}-01`);
+  const [text, setText] = useState(note?.body ?? '');
+  useEffect(() => setText(note?.body ?? ''), [note?.body, month]);
+  async function save() {
+    if ((note?.body ?? '') === text) return;
+    try {
+      if (note) { if (text.trim()) await s.update('notes', note.id, { body: text }); else await s.remove('notes', [note.id]); }
+      else if (text.trim()) await s.insert('notes', [{ month: `${month}-01`, body: text }]);
+      s.toast('Anotação salva');
+    } catch (e: any) { s.toast(e.message); }
+  }
+  return <div className="card grid" style={{ gap: 8 }}>
+    <h2 style={{ margin: 0 }}>Anotações de {monthLabel(month, true)}</h2>
+    <textarea value={text} onChange={e => setText(e.target.value)} onBlur={save} placeholder="Ex.: IPVA em janeiro; décimo terceiro reservado para a viagem…" aria-label="Anotações do mês" />
+    <span className="small mute">Salva ao sair do campo e aparece para todos da casa.</span>
+  </div>;
 }
