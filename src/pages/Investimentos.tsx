@@ -4,7 +4,8 @@ import { useStore } from '../lib/store';
 import type { Asset, Bucket, InvOp } from '../lib/types';
 import { incomeByMonth, portfolio, position, rebalancePlan, cdiAccum, type Position } from '../lib/invest';
 import { BUCKET_LABEL, CLASS_BUCKET, CLASS_LABEL, guessClass, type AssetClass } from '../lib/import/b3';
-import { fetchCDI, fetchQuotes } from '../lib/quotes';
+import { fetchCDI, fetchIndicators, fetchQuotes, type Indicators } from '../lib/quotes';
+import { independence } from '../lib/finance';
 import { addMonths, brl, fmtDate, monthLabel, num, parseMoney, pct, round2, sum, today, ym, ymAdd, ymRange } from '../lib/util';
 import { Empty, Kpi, Modal, Money } from '../components/ui';
 import { LineChart, MonthBars } from '../components/charts';
@@ -22,6 +23,7 @@ export default function Investimentos() {
   const [owner, setOwner] = useState('');
   const [busy, setBusy] = useState(false);
   const [cdi12, setCdi12] = useState<number | null>(null);
+  const [ind, setInd] = useState<Indicators | null>(null);
   const settings = data.inv_settings[0];
   const targets = settings?.targets ?? { A: 25, R: 25, C: 25, I: 25 };
 
@@ -51,6 +53,7 @@ export default function Investimentos() {
     if (auto.current) return; auto.current = true;
     const stale = !lastQuote || Date.now() - new Date(lastQuote).getTime() > 30 * 60e3;
     if (stale) refresh(true);
+    fetchIndicators().then(setInd).catch(() => {});
     fetchCDI(addMonths(today(), -12)).then(sr => setCdi12(cdiAccum(sr, addMonths(today(), -12), today()))).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -69,7 +72,7 @@ export default function Investimentos() {
         {([['resumo', 'Resumo'], ['ativos', 'Ativos'], ['proventos', 'Proventos'], ['aporte', 'Aporte e rebalanceamento'], ['operacoes', 'Operações'], ['ir', 'Imposto de renda']] as [Tab, string][]).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {!data.assets.length ? <div className="card"><Empty>Nenhum ativo ainda. Importe a <b>Movimentação</b> da Área do Investidor B3 em <a href="/importar">Importar</a>, ou registre uma operação.</Empty></div> : <>
-        {tab === 'resumo' && <Resumo pf={pf} targets={targets} totalRet={totalRet} inc12={inc12} cdi12={cdi12} lastQuote={lastQuote} />}
+        {tab === 'resumo' && <Resumo pf={pf} targets={targets} totalRet={totalRet} inc12={inc12} cdi12={cdi12} lastQuote={lastQuote} ind={ind} />}
         {tab === 'ativos' && <Ativos pf={pf} onAsset={setAssetModal} />}
         {tab === 'proventos' && <Proventos assets={assets} pf={pf} onAdd={() => setOpModal({ kind: 'P', date: today() })} />}
         {tab === 'aporte' && <Aporte pf={pf} targets={targets} onTargets={saveTargets} />}
@@ -82,8 +85,9 @@ export default function Investimentos() {
   );
 }
 
-function Resumo({ pf, targets, totalRet, inc12, cdi12, lastQuote }: { pf: ReturnType<typeof portfolio>; targets: Record<Bucket, number>; totalRet: number; inc12: number; cdi12: number | null; lastQuote?: string }) {
-  const { data } = useStore();
+function Resumo({ pf, targets, totalRet, inc12, cdi12, lastQuote, ind }: { pf: ReturnType<typeof portfolio>; targets: Record<Bucket, number>; totalRet: number; inc12: number; cdi12: number | null; lastQuote?: string; ind: Indicators | null }) {
+  const { data, cat } = useStore();
+  const fi = independence(data.transactions, cat, inc12, ym(today()));
   const tSum = BUCKETS.reduce((a, b) => a + (targets[b] || 0), 0) || 1;
   const snaps = [...data.inv_snapshots].sort((a, b) => a.month.localeCompare(b.month)).slice(-24);
   const byClass = new Map<AssetClass, number>();
@@ -118,7 +122,12 @@ function Resumo({ pf, targets, totalRet, inc12, cdi12, lastQuote }: { pf: Return
       <Kpi label="Valor aplicado (custo)" value={<Money v={pf.cost} />} />
       <Kpi label="Ganho não realizado" value={<Money v={pf.unrealized} sign />} />
       <Kpi label="Proventos 12 meses" value={<Money v={inc12} />} sub={pf.total ? <span className="mute">yield {pct(inc12 / pf.total)}</span> : null} />
-      <Kpi label="CDI 12 meses" value={<span className="num">{cdi12 != null ? pct(cdi12) : '—'}</span>} sub={<span className="mute">referência</span>} />
+      <Kpi label="CDI acumulado 12 meses" value={<span className="num">{cdi12 != null ? pct(cdi12) : '—'}</span>} sub={ind ? <span className="mute">SELIC {ind.selic.value.toLocaleString('pt-BR')}% · CDI {ind.cdi.value.toLocaleString('pt-BR')}% a.a. · IPCA 12m {ind.ipca12.value.toLocaleString('pt-BR')}%</span> : <span className="mute">Banco Central</span>} />
+    </div>
+    <div className="card sec">
+      <div className="split"><h3>Grau de independência financeira</h3><span className="big" style={{ fontSize: 34 }}>{pct(fi.ratio)}</span></div>
+      <div className="prog" style={{ margin: '8px 0 10px' }}><i style={{ width: `${Math.min(100, fi.ratio * 100)}%` }} /></div>
+      <p className="small mute" style={{ margin: 0 }}>Renda passiva de <b className="num">{brl(fi.passive)}</b>/mês (proventos {brl(fi.dividends)} + aluguéis {brl(fi.rent)}) contra despesa média de <b className="num">{brl(fi.expense)}</b>/mês nos últimos 12 meses.{fi.ratio < 1 && fi.expense > 0 ? ` Faltam ${brl(fi.expense - fi.passive)}/mês de renda passiva para cobrir 100%.` : ''}</p>
     </div>
     <div className="grid g2 sec">
       <div className="card"><h3>Evolução do patrimônio</h3>

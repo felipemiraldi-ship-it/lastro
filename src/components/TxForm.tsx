@@ -4,6 +4,7 @@ import type { Kind, Tx } from '../lib/types';
 import { cardDueDate, installmentDates, splitInstallments, suggest } from '../lib/finance';
 import { addMonths, brl, parseMoney, round2, today, uid } from '../lib/util';
 import { CategorySelect, Modal } from './ui';
+import { dictation, fileToBase64, parseTx } from '../lib/assistant';
 
 export interface TxDraft extends Partial<Tx> { toAccount?: string }
 
@@ -34,6 +35,9 @@ export function TxForm({ open, draft, onClose }: { open: boolean; draft: TxDraft
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [suggested, setSuggested] = useState(false);
+  const [ai, setAi] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [listening, setListening] = useState<{ stop: () => void } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +46,7 @@ export function TxForm({ open, draft, onClose }: { open: boolean; draft: TxDraft
     setDesc(d.description ?? ''); setDate(d.date ?? today()); setEff(d.eff_date ?? d.date ?? today()); setEffTouched(!!d.id);
     setAcc(d.account_id ?? accounts[0]?.id ?? ''); setCard(d.card_id ?? ''); setToAcc(d.toAccount ?? '');
     setCat(d.category_id ?? null); setStatus(d.status ?? 'C'); setMode('unica'); setN(2); setNote(d.note ?? '');
-    setScope('one'); setErr(''); setSuggested(false); setValueIs('total'); setMonths(12);
+    setScope('one'); setErr(''); setSuggested(false); setValueIs('total'); setMonths(12); setAi('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, draft]);
 
@@ -63,6 +67,31 @@ export function TxForm({ open, draft, onClose }: { open: boolean; draft: TxDraft
     if (cat || !desc) return;
     const sg = suggest(s.learned, desc, data.rules);
     if (sg?.category_id) { setCat(sg.category_id); setSuggested(true); }
+  }
+
+  async function runAI(text: string, file?: File) {
+    setAiBusy(true); setErr('');
+    try {
+      const img = file ? await fileToBase64(file) : null;
+      const p = await parseTx(text, img, data, s.cat);
+      setKind(p.kind === 'R' ? 'R' : 'D');
+      if (p.amount) setAmount(String(p.amount).replace('.', ','));
+      if (p.date) setDate(p.date);
+      if (p.description) setDesc(p.description);
+      if (p.category_id && s.cat.has(p.category_id)) { setCat(p.category_id); setSuggested(true); }
+      setEffTouched(false);
+      if (p.card_id && cardMap.has(p.card_id)) setCard(p.card_id); else { setCard(''); if (p.account_id) setAcc(p.account_id); }
+      if (p.installments && p.installments > 1) { setMode('parcelado'); setN(p.installments); setValueIs('total'); }
+      if (p.note) setNote(p.note);
+      if (p.confidence === 'baixa') setErr('Confira os campos: a leitura teve pouca confiança.');
+    } catch (e: any) { setErr(e.message); }
+    setAiBusy(false);
+  }
+  function toggleMic() {
+    if (listening) { listening.stop(); return; }
+    const d = dictation(t => setAi(t), () => setListening(null));
+    if (!d) { setErr('Ditado não suportado neste navegador. Use o microfone do teclado.'); return; }
+    setListening(d);
   }
 
   async function save() {
@@ -136,6 +165,16 @@ export function TxForm({ open, draft, onClose }: { open: boolean; draft: TxDraft
         <button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn pri" disabled={busy} onClick={save}>{busy ? 'Salvando…' : 'Salvar'}</button>
       </>}>
+      {!editing && <div className="note" style={{ marginBottom: 14 }}>
+        <div className="row">
+          <input value={ai} onChange={e => setAi(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ai.trim()) { e.preventDefault(); runAI(ai); } }}
+            placeholder="Ex.: 45,90 no Armazém Urbano, débito" aria-label="Descreva o lançamento" style={{ flex: '1 1 200px' }} />
+          <button className="btn sm" onClick={toggleMic} aria-label="Ditar">{listening ? 'Parar' : 'Falar'}</button>
+          <label className="btn sm" style={{ cursor: 'pointer' }}>Foto da nota<input type="file" accept="image/*" capture="environment" hidden onChange={e => { const f = e.target.files?.[0]; if (f) runAI(ai, f); e.target.value = ''; }} /></label>
+          <button className="btn sm pri" disabled={aiBusy || !ai.trim()} onClick={() => runAI(ai)}>{aiBusy ? 'Lendo…' : 'Preencher'}</button>
+        </div>
+        <div className="small mute" style={{ marginTop: 6 }}>Escreva, fale ou fotografe a nota: a IA preenche o formulário para você conferir.</div>
+      </div>}
       <div className="form">
         {!editing && <div className="w seg" role="tablist">
           {(['D', 'R', 'T'] as Kind[]).map(k => <button key={k} className={`${k} ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{k === 'D' ? 'Despesa' : k === 'R' ? 'Receita' : 'Transferência'}</button>)}

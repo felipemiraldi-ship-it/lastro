@@ -243,3 +243,16 @@ export function reconcile(doc: DocLine[], scope: Tx[], opts: { dayTol?: number; 
   res.extra = [...pool];
   return res;
 }
+
+/**
+ * Grau de independência financeira: renda passiva mensal (proventos + aluguéis, média 12m)
+ * dividida pela despesa média mensal dos últimos 12 meses.
+ */
+export function independence(txs: Tx[], cats: Map<string, Category>, proventos12m: number, month: string) {
+  const months = ymRange(ymAdd(month, -12), ymAdd(month, -1));
+  const inRange = txs.filter(t => t.kind !== 'T' && months.includes(ym(t.eff_date)));
+  const expense = -sum(inRange.filter(t => t.amount < 0).map(t => t.amount)) / 12;
+  const rent = sum(inRange.filter(t => t.amount > 0 && /aluguel|alugu/i.test(rootOf(t.category_id, cats)?.name ?? '')).map(t => t.amount)) / 12;
+  const passive = round2(rent + proventos12m / 12);
+  return { passive, rent: round2(rent), dividends: round2(proventos12m / 12), expense: round2(expense), ratio: expense > 0 ? passive / expense : 0 };
+}

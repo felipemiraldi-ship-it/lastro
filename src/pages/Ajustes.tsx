@@ -65,6 +65,7 @@ export default function Ajustes() {
           <p style={{ marginTop: 0 }}><b>{s.hh.name}</b> · código de convite <code className="num" style={{ fontSize: 18 }}>{s.hh.join_code}</code></p>
           <p className="small mute">Para a Patricia entrar: ela cria uma conta no Lastro e escolhe “Entrar numa casa existente” com este código.</p>
           <table><tbody>{s.members.map(m => <tr key={m.user_id}><td>{m.display_name || 'Sem nome'}{m.user_id === s.me && <span className="chip" style={{ marginLeft: 6 }}>você</span>}</td><td className="small mute">{m.role === 'owner' ? 'criou a casa' : 'membro'}</td></tr>)}</tbody></table>
+          <label className="c" style={{ marginTop: 12 }}><input type="checkbox" checked={(s.hh as any).notify_email !== false} onChange={async e => { await supabase.from('households').update({ notify_email: e.target.checked }).eq('id', s.hh.id); (s.hh as any).notify_email = e.target.checked; s.toast(e.target.checked ? 'Lembretes semanais ligados' : 'Lembretes semanais desligados'); }} />Lembrete semanal por e-mail (contas a vencer e alertas de orçamento)</label>
           <div className="row" style={{ marginTop: 12 }}><input value={myName} onChange={e => setMyName(e.target.value)} style={{ flex: 1 }} aria-label="Seu nome" /><button className="btn sm" onClick={saveName}>Salvar meu nome</button></div>
         </div>
         <div className="card">

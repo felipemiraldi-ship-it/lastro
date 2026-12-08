@@ -18,3 +18,10 @@ export async function fetchCDI(from: string): Promise<{ date: string; rate: numb
   if (!r.ok) throw new Error('CDI indisponível');
   return r.json();
 }
+
+export interface Indicators { selic: { value: number; date: string }; cdi: { value: number; date: string }; ipca12: { value: number; date: string } }
+export async function fetchIndicators(): Promise<Indicators> {
+  const r = await fetch('/api/indicators');
+  if (!r.ok) throw new Error('Indicadores indisponíveis');
+  return r.json();
+}

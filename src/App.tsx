@@ -17,6 +17,8 @@ import Conciliar from './pages/Conciliar';
 import Importar from './pages/Importar';
 import Ajustes from './pages/Ajustes';
 import Mais from './pages/Mais';
+import Assistente from './pages/Assistente';
+import Simuladores from './pages/Simuladores';
 
 const NAV = [
   { to: '/', label: 'Início', icon: 'home' },
@@ -26,11 +28,13 @@ const NAV = [
   { to: '/planejamento', label: 'Planejamento', icon: 'cal' },
   { to: '/metas', label: 'Metas', icon: 'flag' },
   { to: '/investimentos', label: 'Investimentos', icon: 'up' },
+  { to: '/assistente', label: 'Assistente', icon: 'chat' },
   { to: '/conciliar', label: 'Conciliar', icon: 'check' },
+  { to: '/simuladores', label: 'Simuladores', icon: 'calc' },
   { to: '/importar', label: 'Importar', icon: 'inbox' },
   { to: '/ajustes', label: 'Ajustes', icon: 'gear' },
 ];
-const BNAV = [NAV[0], NAV[1], NAV[6], NAV[4], { to: '/mais', label: 'Mais', icon: 'more' }];
+const BNAV = [NAV[0], NAV[1], NAV[6], NAV[7], { to: '/mais', label: 'Mais', icon: 'more' }];
 
 interface UI { openTx: (d?: TxDraft) => void; month: string; setMonth: (m: string) => void }
 const UICtx = createContext<UI | null>(null);
@@ -147,6 +151,8 @@ function Shell() {
                 <Route path="/metas" element={<Metas />} />
                 <Route path="/investimentos/*" element={<Investimentos />} />
                 <Route path="/conciliar" element={<Conciliar />} />
+                <Route path="/assistente" element={<Assistente />} />
+                <Route path="/simuladores" element={<Simuladores />} />
                 <Route path="/importar" element={<Importar />} />
                 <Route path="/ajustes" element={<Ajustes />} />
                 <Route path="/mais" element={<Mais nav={NAV} />} />

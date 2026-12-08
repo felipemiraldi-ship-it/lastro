@@ -27,6 +27,13 @@ Finanças da casa e investimentos da família, num app só. Web app instalável 
 - Resumo mensal de vendas para o IR (isenção de R$ 20 mil em ações, 20% em FIIs).
 - Importação da Movimentação e da Negociação da Área do Investidor B3.
 
+**Recursos inteligentes**
+- Lançamento rápido com IA: você escreve, fala ou fotografa a nota fiscal, e o formulário vem preenchido (valor, data, estabelecimento, categoria, cartão e parcelas).
+- Assistente que responde perguntas sobre orçamento, faturas, contas a vencer, gastos da semana e carteira, usando só os seus dados.
+- Alertas de orçamento (80% e 95%) e lembrete semanal por e-mail com as contas a vencer, as atrasadas e as categorias estouradas.
+- Indicadores do Banco Central (SELIC, CDI, IPCA 12m) e grau de independência financeira (proventos + aluguéis ÷ despesa média).
+- Simuladores de financiamento SAC × Price, com amortização extra.
+
 **Importação e saída**
 - Histórico do Meu Planner Financeiro (cria contas, cartões e categorias), B3, OFX, CSV e a planilha Data/Descrição/Valor. Reimportar o mesmo arquivo não duplica nada.
 - Exportação em Excel no mesmo layout do Meu Planner e backup completo em JSON.
@@ -35,7 +42,7 @@ Finanças da casa e investimentos da família, num app só. Web app instalável 
 
 ### 1. Supabase (banco e login)
 1. Em supabase.com, crie o projeto `lastro` na região São Paulo.
-2. Abra **SQL Editor → New query**, cole o conteúdo de `supabase/migrations/0001_init.sql` e clique em **Run**.
+2. Abra **SQL Editor → New query** e rode, nesta ordem, `supabase/migrations/0001_init.sql` e `0002_premium.sql`.
 3. Em **Authentication → Sign In / Providers → Email**, deixe "Confirm email" ligado (recomendado).
 4. Em **Authentication → URL Configuration**, coloque em **Site URL** o endereço da Vercel (passo 2).
 5. Em **Project Settings → API**, copie o **Project URL** e a chave **anon public**.
@@ -47,6 +54,8 @@ Finanças da casa e investimentos da família, num app só. Web app instalável 
    - `VITE_SUPABASE_URL`: Project URL
    - `VITE_SUPABASE_ANON_KEY`: chave anon public
    - `BRAPI_TOKEN`: token da brapi.dev (fica só no servidor)
+   - `ANTHROPIC_API_KEY`: opcional, liga o lançamento com IA e o assistente (console.anthropic.com)
+   - `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `CRON_SECRET`: opcionais, ligam o lembrete semanal por e-mail (resend.com). O `CRON_SECRET` pode ser qualquer texto longo; a Vercel o envia sozinha para o cron.
 4. Clique em **Deploy**.
 
 ### 3. Primeiro uso

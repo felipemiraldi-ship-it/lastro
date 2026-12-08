@@ -67,6 +67,13 @@ export default function Inicio() {
         <Kpi label="Proventos acumulados" value={<Money v={pf.income} />} sub={<Link to="/investimentos" className="mute">ver carteira</Link>} />
       </div>
 
+      {(() => {
+        const alerts = [...budget.entries()].map(([id, b]) => ({ id, b, v: spendByRoot(txs, month, cat).get(id) ?? 0 })).filter(x => x.b > 0 && x.v >= x.b * 0.8).sort((a, b) => b.v / b.b - a.v / a.b);
+        return alerts.length > 0 && <div className="card sec" style={{ borderLeft: '4px solid var(--acc)' }}>
+          <h3>Alertas de orçamento</h3>
+          <div className="row">{alerts.map(a => <span key={a.id} className={`chip ${a.v >= a.b * 0.95 ? 'a' : 'p'}`}>{cat.get(a.id)?.name}: {Math.round((a.v / a.b) * 100)}% · {brl(a.v)} de {brl(a.b)}</span>)}</div>
+        </div>;
+      })()}
       <div className="grid g2 sec">
         <div className="card">
           <div className="split"><h2>Para onde foi o dinheiro</h2><Link className="small mute" to="/orcamento">orçamento</Link></div>
