@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/supabase-js": "^2.120.0",
     "pdfjs-dist": "^4.6.82",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
