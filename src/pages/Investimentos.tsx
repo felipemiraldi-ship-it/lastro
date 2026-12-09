@@ -213,7 +213,7 @@ function Aporte({ pf, targets, onTargets }: { pf: ReturnType<typeof portfolio>; 
   return <div className="grid g2">
     <div className="card grid" style={{ alignContent: 'start' }}>
       <h2>Quanto vai aportar?</h2>
-      <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} aria-label="Valor do aporte" style={{ fontSize: 28, fontFamily: 'Space Grotesk' }} />
+      <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} aria-label="Valor do aporte" style={{ fontSize: 28, fontFamily: '"Space Grotesk",Inter,sans-serif' }} />
       <h3 style={{ marginTop: 8 }}>Metas por classe (método ARCA)</h3>
       <div className="form">{BUCKETS.map(b => <label className="f" key={b}><span>{BUCKET_LABEL[b]} (%)</span><input inputMode="decimal" value={t[b]} onChange={e => setT({ ...t, [b]: Number(e.target.value.replace(',', '.')) || 0 })} /></label>)}</div>
       <div className="split"><span className={tSum === 100 ? 'mute small' : 'warn small'}>Soma: {tSum}%</span><button className="btn sm" onClick={() => onTargets(t)}>Salvar metas</button></div>

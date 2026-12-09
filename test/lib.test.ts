@@ -110,3 +110,13 @@ describe('OFX', () => {
     expect(t[0]).toMatchObject({ date: '2026-12-07', amount: -33.04, import_key: 'ofx:123' });
   });
 });
+
+describe('periodicidade de recorrências', () => {
+  it('13º salário é anual; mensalidade é mensal', async () => {
+    const { recurrenceStep, projectFuture } = await import('../src/lib/finance');
+    expect(recurrenceStep([tx({ description: '13º Salário', recurring: true, amount: 13500 })])).toBe(12);
+    expect(recurrenceStep([tx({ eff_date: '2026-10-25' }), tx({ eff_date: '2026-11-25' })])).toBe(1);
+    const p = projectFuture([tx({ description: '13º Salário', recurring: true, amount: 13500, eff_date: '2026-12-20' })], '2027-01', 12);
+    expect(p.map(x => x.month)).toEqual(['2027-12']);
+  });
+});

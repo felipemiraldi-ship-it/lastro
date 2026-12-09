@@ -36,7 +36,7 @@ export default function Orcamento() {
       <div className="grid g4">
         <Kpi label="Planejado" value={<Money v={totalPlan} />} />
         <Kpi label="Realizado" value={<Money v={totalReal} />} sub={totalPlan ? <span className={totalReal > totalPlan ? 'neg' : 'pos'}>{Math.round((totalReal / totalPlan) * 100)}% do planejado</span> : null} />
-        <Kpi label="Disponível" value={<Money v={round2(totalPlan - totalReal)} sign />} />
+        <Kpi label="Disponível" value={totalPlan ? <Money v={round2(totalPlan - totalReal)} sign /> : <span className="mute">—</span>} sub={totalPlan ? null : <span className="mute">defina o planejado ou use “Sugerir pela média”</span>} />
         <Kpi label="Receita do mês" value={<Money v={sm.income} />} sub={sm.income ? <span className="mute">orçamento = {Math.round((totalPlan / sm.income) * 100)}% da receita</span> : null} />
       </div>
       <div className="card sec scroll">

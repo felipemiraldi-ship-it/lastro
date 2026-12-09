@@ -64,7 +64,7 @@ export default function Lancamentos() {
       <div className="filters">
         <input type="search" placeholder="Buscar descrição, valor, categoria…" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar" />
         <select value={kind} onChange={e => setKind(e.target.value)} aria-label="Tipo"><option value="">Todos os tipos</option><option value="D">Despesas</option><option value="R">Receitas</option><option value="T">Transferências</option></select>
-        <CategorySelect cats={data.categories} value={catF} onChange={setCatF} />
+        <CategorySelect cats={data.categories} value={catF} onChange={setCatF} emptyLabel="Todas as categorias" />
         <select value={accF} onChange={e => setAccF(e.target.value)} aria-label="Conta ou cartão"><option value="">Contas e cartões</option>
           {data.accounts.map(a => <option key={a.id} value={a.id}>{a.name} (débito)</option>)}
           {data.cards.map(c => <option key={c.id} value={'c:' + c.id}>{c.name}</option>)}</select>

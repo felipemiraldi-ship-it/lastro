@@ -66,9 +66,10 @@ export default function Conciliar() {
   // escopo do app a comparar
   const scope = useMemo<Tx[]>(() => {
     if (!doc) return [];
-    if (mode === 'fatura') return data.transactions.filter(t => t.card_id === cardId && due && ym(t.eff_date) === ym(due));
-    const inP = (t: Tx) => t.account_id === accId && t.eff_date >= period.start && t.eff_date <= period.end;
-    const direct = data.transactions.filter(t => inP(t) && !t.card_id);
+    if (mode === 'fatura') return data.transactions.filter(t => t.card_id === cardId && due && ym(t.eff_date) === ym(due) && Math.abs(t.amount) > 0.004);
+    const inP = (t: Tx) => t.account_id === accId && t.eff_date >= period.start && t.eff_date <= period.end && Math.abs(t.amount) > 0.004;
+    // no extrato vale a data em que o dinheiro saiu da conta (efetivação), não a data da compra
+    const direct = data.transactions.filter(t => inP(t) && !t.card_id).map(t => ({ ...t, date: t.eff_date }));
     // compras no cartão entram no extrato como um único pagamento de fatura
     const inv = new Map<string, Tx>();
     for (const t of data.transactions.filter(t => inP(t) && t.card_id)) {
@@ -179,7 +180,7 @@ export default function Conciliar() {
 
         <div className="card sec">
           <h2>No Lastro e não no documento <span className="chip">{res.extra.length}</span></h2>
-          {res.extra.length ? <table><tbody>{res.extra.map(t => <tr key={t.id}><td className="num">{fmtDate(t.date)}</td><td>{t.description}<div className="small mute">{catLabel(t.category_id, cat)}{t.amount === 0 ? ' · valor zero' : ''}</div></td><td className="r"><Money v={t.amount} sign /></td>
+          {res.extra.length ? <table><tbody>{res.extra.map(t => <tr key={t.id}><td className="num">{fmtDate(t.date)}</td><td>{t.description}{t.status === 'P' && <span className="chip p" style={{ marginLeft: 6 }}>pendente</span>}<div className="small mute">{catLabel(t.category_id, cat)}</div></td><td className="r"><Money v={t.amount} sign /></td>
             <td>{!t.id.startsWith('inv:') && <button className="btn sm danger" onClick={async () => { await s.remove('transactions', [t.id]); s.toast('Excluído', () => s.insert('transactions', [(({ created_at: _c, updated_at: _u, ...r }) => r)(t)])); }}>Excluir</button>}</td></tr>)}</tbody></table>
             : <Empty>Tudo o que está no Lastro aparece no documento.</Empty>}
           <p className="small mute">Podem ser lançamentos duplicados, com data fora do período, ou cobrados em outro cartão/conta.</p>

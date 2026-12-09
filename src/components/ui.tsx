@@ -70,11 +70,11 @@ export function Modal({ open, title, onClose, children, footer, wide }: { open: 
 }
 
 /** Seleção hierárquica de categoria/subcategoria */
-export function CategorySelect({ cats, kind, value, onChange, allowEmpty = true, id }: { cats: Category[]; kind?: 'D' | 'R' | 'T'; value: string | null; onChange: (id: string | null) => void; allowEmpty?: boolean; id?: string }) {
+export function CategorySelect({ cats, kind, value, onChange, allowEmpty = true, id, emptyLabel = 'Sem categoria' }: { cats: Category[]; kind?: 'D' | 'R' | 'T'; value: string | null; onChange: (id: string | null) => void; allowEmpty?: boolean; id?: string; emptyLabel?: string }) {
   const roots = cats.filter(c => !c.parent_id && !c.archived && (!kind || c.kind === kind)).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <select id={id} value={value ?? ''} onChange={e => onChange(e.target.value || null)}>
-      {allowEmpty && <option value="">Sem categoria</option>}
+      {allowEmpty && <option value="">{emptyLabel}</option>}
       {roots.map(r => {
         const subs = cats.filter(c => c.parent_id === r.id && !c.archived).sort((a, b) => a.name.localeCompare(b.name));
         return subs.length ? (

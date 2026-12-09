@@ -119,11 +119,11 @@ export function projectFuture(txs: Tx[], from: string, months = 12): Projected[]
         out.push({ month: m, description: last.description, amount: last.amount, category_id: last.category_id, account_id: last.account_id, card_id: last.card_id, source: 'parcela', inst: `${n}/${last.inst_of}` });
       }
     } else if (last.recurring) {
-      // recorrência ativa: apareceu nos últimos 2 meses
-      if (diffDays(fromDate, last.eff_date) > 62) continue;
-      const recent = list.slice(-3).map(t => t.amount);
-      const amount = recent[recent.length - 1];
-      for (let i = 1; i <= months + 2; i++) {
+      const step = recurrenceStep(list);
+      // recorrência ativa: apareceu dentro do próprio intervalo (mensal: 2 meses; anual: 13 meses)
+      if (diffDays(fromDate, last.eff_date) > (step === 1 ? 62 : step * 31 + 31)) continue;
+      const amount = last.amount;
+      for (let i = step; i <= months + step + 1; i += step) {
         const m = ym(addMonths(last.eff_date, i));
         if (m < from || m > to || launched.has(k + '|' + m)) continue;
         out.push({ month: m, description: last.description, amount, category_id: last.category_id, account_id: last.account_id, card_id: last.card_id, source: 'recorrente' });
@@ -133,17 +133,30 @@ export function projectFuture(txs: Tx[], from: string, months = 12): Projected[]
   return out;
 }
 
+const ANNUAL = /(13|d[eé]cimo)\s*(º|o|sal)|f[eé]rias|\bplr\b|participa[cç][aã]o nos lucros|ipva|anuidade|seguro anual|matr[ií]cula/i;
+/** intervalo em meses de uma série recorrente: anual por palavra-chave ou pelo espaçamento do histórico */
+export function recurrenceStep(list: Tx[]): number {
+  if (list.some(t => ANNUAL.test(t.description))) return 12;
+  if (list.length < 2) return 1;
+  const gaps: number[] = [];
+  for (let i = 1; i < list.length; i++) gaps.push(Math.max(1, Math.round(diffDays(list[i].eff_date, list[i - 1].eff_date) / 30.4)));
+  gaps.sort((a, b) => a - b);
+  const g = gaps[Math.floor(gaps.length / 2)];
+  return [1, 2, 3, 6, 12].reduce((best, x) => Math.abs(x - g) < Math.abs(best - g) ? x : best, 1);
+}
+
 function seriesKey(t: Tx): string {
   if (t.series_id) return 's:' + t.series_id;
   if (t.inst_of) return `p:${norm(t.description)}|${t.card_id ?? ''}|${t.date}|${t.inst_of}|${Math.round(t.amount)}`;
   return `r:${norm(t.description)}|${t.category_id ?? ''}|${t.card_id ?? ''}`;
 }
 
+const NOT_INCOME = /resgate|estorno|reembolso|transf/i;
 /** Gasto variável médio (não parcelado e não recorrente) dos últimos N meses fechados */
 export function variableAverage(txs: Tx[], month: string, n = 6) {
   const months = ymRange(ymAdd(month, -n), ymAdd(month, -1));
   const per = months.map(mm => {
-    const m = txs.filter(t => ym(t.eff_date) === mm && t.kind !== 'T' && !t.recurring && !t.inst_of);
+    const m = txs.filter(t => ym(t.eff_date) === mm && t.kind !== 'T' && !t.recurring && !t.inst_of && !NOT_INCOME.test(t.description + ' ' + (t.note ?? '')));
     return { out: sum(m.filter(t => t.amount < 0).map(t => t.amount)), in: sum(m.filter(t => t.amount > 0).map(t => t.amount)) };
   });
   return { out: round2(sum(per.map(p => p.out)) / (per.length || 1)), in: round2(sum(per.map(p => p.in)) / (per.length || 1)) };
